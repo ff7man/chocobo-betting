@@ -1,8 +1,10 @@
 # Decomp-based chocobo winner predictors
 
-Runs the decompiled race code in the browser. Read [WRITEUP.md](WRITEUP.md) for what it showed.
+Thanks to the decomp projects for psx and pc we can now run the races in browser at compute speeds and instantly determine the winners 100% of the time. 
 
-- [pc.html](pc.html): PC (1998) ([live](https://ff7man.github.io/decomp-predictor/pc.html))
+Read [WRITEUP.md](WRITEUP.md) to learn more about what the decomps taught us.
+
+- [pc.html](pc.html): PC 1998/2013/2026 ([live](https://ff7man.github.io/decomp-predictor/pc.html))
 - [psx.html](psx.html): PlayStation ([live](https://ff7man.github.io/decomp-predictor/psx.html))
 
 Each page is a single self-contained file.
@@ -40,4 +42,4 @@ TZ=America/Chicago node choco_web/find_race.js choco_web/races/race1.json
 
 ## Licence
 
-The PlayStation decompilation is AGPL-3.0, so this folder is released under AGPL-3.0 ([LICENSE](LICENSE)). The PC decompilation is CC0. Game data in the built pages belongs to Square Enix.
+The PlayStation decompilation is AGPL-3.0, so this folder is released under AGPL-3.0 ([LICENSE](LICENSE)). The PC decompilation is CC0.
