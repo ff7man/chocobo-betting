@@ -1,0 +1,15 @@
+ff7-pc-decomp
+ff7-decomp-psx
+chocobo.lgp
+disc
+*.wasm
+*.o
+choco_sim/race
+choco_sim/race_gen.c
+choco_web/web_gen.c
+choco_web/pc_gen.cpp
+choco_web/pc_text.json
+choco_web/template_pc.html
+choco_web/chocobo.html
+choco_web/chocobo_pc.html
+__pycache__
