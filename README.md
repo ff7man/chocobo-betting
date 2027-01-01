@@ -5,6 +5,9 @@ Random scripts used in analyzing the chocobo betting in ff7 from 1997
 - [Basic overview](https://www.youtube.com/watch?v=jXLHLeT12Ts)
 - [Dive on in](https://forums.qhimm.com/index.php?topic=21011)
 
+## Decomp Winner Predictors (PC and PSX)
+[Simulate the decompiled race code, with a writeup of what it shows](decomp-predictor/)
+
 ## PC Chocobo Race Predictor
 [PC seed, field, and prize predictor](pc/)
 

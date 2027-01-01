@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FF7 PSX Chocobo Race Predictor</title>
+<style>
+  body{margin:0;background:#0b0b1c;color:#eee;font:15px/1.45 system-ui,sans-serif}
+  main{max-width:760px;margin:auto;padding:20px}
+  h1{font-size:22px;margin:0 0 4px} p{color:#aab;margin:4px 0 14px}
+  .box{background:linear-gradient(#1a2a8a,#0a0f45);border:2px solid #ccd;border-radius:8px;padding:14px;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  label{display:block;font-size:12px;color:#bcd}
+  select,input{width:100%;box-sizing:border-box;padding:7px;margin-top:3px;background:#05071f;color:#fff;border:1px solid #668;border-radius:4px;font:inherit}
+  button{padding:9px 18px;margin-top:12px;border:1px solid #ccd;border-radius:5px;background:#263bb0;color:#fff;font:inherit;cursor:pointer}
+  button:disabled{opacity:.4;cursor:default}
+  table{width:100%;border-collapse:collapse;margin-top:8px} td,th{text-align:left;padding:3px 6px;border-bottom:1px solid #ffffff22}
+  .bet{display:inline-block;margin:4px 18px 4px 0;font-size:15px} .bet b{font-size:28px;color:#ffe066}
+  #status{font-weight:600}
+  @media(max-width:560px){.grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>FF7 PSX Chocobo Race Predictor</h1>
+  <p>Enter what the betting screen shows. For betting races only, not races where you ride your own chocobo.</p>
+  <form class="box" id="form">
+    <div class="grid">
+      <label>Class<select id="cls"><option value="0">C</option><option value="1">B</option><option value="2">A</option><option value="3">S</option></select></label>
+      <label>Chocobo #1 name<select id="name" required></select></label>
+      <label>Late-game prizes<select id="late"><option value="both">Not sure (try both)</option><option value="1">Yes (story progress 1000+)</option><option value="0">No</option></select></label>
+      <label>Chocobo #1 speed<input id="speed" type="number" min="0" required></label>
+      <label>Chocobo #1 stamina<input id="stamina" type="number" min="0" required></label>
+      <label>Hours of play to search<input id="hours" type="number" min="1" max="100" value="6" required></label>
+      <label>Prize 1<select id="p0"></select></label>
+      <label>Prize 2<select id="p1"></select></label>
+      <label>Prize 3<select id="p2"></select></label>
+      <label>Minutes since power-on (optional)<input id="mins" type="number" min="0" step="any"></label>
+    </div>
+    <button id="go">Find race</button>
+    <button id="stop" type="button" disabled>Stop</button>
+  </form>
+  <div id="status" aria-live="polite"></div>
+  <div id="results"></div>
+<p><a href="./">How this works, and what the game code shows</a> · <a href="https://github.com/ff7man/chocobo-betting/tree/main/decomp-predictor">Source</a></p>
+</main>
+
+<script id="worker" type="javascript/worker">
+let x;
+const load = async b64 => {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  x = (await WebAssembly.instantiate(bytes)).instance.exports; x.init();
+};
+const out = () => Array.from(new Int32Array(x.memory.buffer, x.out(), 33));
+const full = (seed, cls, late) => {
+  x.card(seed, cls, late);
+  const o = out(), courses = [];
+  const m = {seed, late, prizes: o.slice(24, 27),
+    racers: [0,1,2,3,4,5].map(k => ({name: o[k*4], speed: o[k*4+1], stamina: o[k*4+2], ai: o[k*4+3]}))};
+  for (const longc of (cls === 0 ? [0] : [0, 1])) {
+    const ok = x.race(seed, cls, longc, late);
+    courses.push({label: longc ? 'Long course' : 'Short course', places: ok ? out().slice(27, 33) : null});
+  }
+  m.courses = courses;
+  return m;
+};
+onmessage = async e => {
+  const q = e.data;
+  await load(q.wasm);
+  const end = Math.round(q.hours * 3600 * 59.94), step = 20000, limit = 200;
+  let found = 0;
+  for (let at = 0; at < end && found < limit; at += step) {
+    for (const late of q.lates) {
+      let s = at; const stop = Math.min(at + step, end);
+      while (s < stop && found < limit) {
+        const r = x.scan(s, stop - s, q.cls, late, q.name, q.speed, q.stamina, ...q.prizes) >>> 0;
+        if (!r) break;
+        const m = full(s + r - 1, q.cls, late);
+        // without a prize filter, both settings can give the identical race
+        postMessage({match: m}); found++; s += r;
+      }
+    }
+    postMessage({progress: Math.min(1, (at + step) / end)});
+  }
+  postMessage({done: true, capped: found >= limit});
+};
+</script>
+
+<script>
+const NAMES = __NAMES__;
+const PRIZES = __PRIZES__;
+const WASM = "__WASM__";
+const JOCKEY = ['Platinum', 'Gold', 'Bronze', 'Silver'];
+const $ = id => document.getElementById(id);
+const option = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
+$('name').append(option('', 'Choose…'), ...NAMES.map((n, i) => [n, i]).sort().map(([n, i]) => option(i, n)));
+for (const id of ['p0','p1','p2'])
+  $(id).append(option(-1, 'Any'), ...PRIZES.map((n, i) => [n, i]).sort().map(([n, i]) => option(i, n)));
+
+const url = URL.createObjectURL(new Blob([$('worker').textContent], {type: 'text/javascript'}));
+let worker, matches = [], progress = 0;
+
+const clock = seed => { const s = Math.floor(seed / 59.94); return `${Math.floor(s/3600)}h ${Math.floor(s/60)%60}m ${s%60}s`; };
+const pair = places => [1, 2].map(p => places.indexOf(p) + 1).sort().join('–');
+// Two matches that look and finish the same are one answer for the player.
+const key = m => JSON.stringify([m.racers, m.prizes, m.courses]);
+
+function render(done, capped) {
+  const byKey = new Map();
+  for (const m of matches) {
+    const u = byKey.get(key(m)) || byKey.set(key(m), {...m, lates: new Set()}).get(key(m));
+    u.lates.add(m.late);
+  }
+  const unique = [...byKey.values()];
+  const target = $('mins').value === '' ? null : Number($('mins').value) * 60 * 59.94;
+  unique.sort((a, b) => target === null ? a.seed - b.seed : Math.abs(a.seed - target) - Math.abs(b.seed - target));
+  const n = unique.length;
+  const bets = new Set(unique.map(m => m.courses.map(c => c.places ? pair(c.places) : '?').join()));
+  $('status').textContent = !done ? `Searching… ${Math.round(progress * 100)}% · ${n} match${n === 1 ? '' : 'es'}`
+    : n === 0 ? 'No match. Check the entries, or search more hours.'
+    : n === 1 ? 'One match in the searched range.'
+    : bets.size === 1 && !capped ? `${n} matches, and all give the same winning bet.`
+    : `${n}${capped ? '+' : ''} matches. Add prizes, or compare chocobos #2–6 below with your screen.`;
+  $('results').replaceChildren(...unique.slice(0, 10).map(m => {
+    const box = document.createElement('div'); box.className = 'box';
+    const bet = m.courses.map(c => `<span class="bet">${c.label}: ${c.places ? `bet <b>${pair(c.places)}</b>` : 'did not finish'}</span>`).join('');
+    const rows = m.racers.map((r, i) => `<tr><td>${i+1}</td><td>${NAMES[r.name]}</td><td>${r.speed}</td><td>${r.stamina}</td><td>${JOCKEY[r.ai]}</td>${m.courses.map(c => `<td>${c.places ? c.places[i] : '–'}</td>`).join('')}</tr>`).join('');
+    box.innerHTML = `${bet}<div>Prizes: ${m.prizes.map(p => PRIZES[p]).join(', ')}</div>
+      <div>About ${clock(m.seed)} after power-on${$('cls').value === '0' ? '' : ` · late-game prizes ${m.lates.size > 1 ? 'on or off' : m.late ? 'on' : 'off'}`}</div>
+      <table><tr><th>#</th><th>Name</th><th>Speed</th><th>Stamina</th><th>Jockey</th>${m.courses.map(c => `<th>${c.label.split(' ')[0]} place</th>`).join('')}</tr>${rows}</table>`;
+    return box;
+  }));
+}
+function finish() { if (worker) worker.terminate(); worker = null; $('go').disabled = false; $('stop').disabled = true; }
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault(); finish(); matches = []; progress = 0;
+  worker = new Worker(url);
+  worker.onmessage = ({data}) => {
+    if (data.match) matches.push(data.match);
+    if (data.progress !== undefined) { progress = data.progress; render(false); }
+    if (data.done) { render(true, data.capped); finish(); }
+  };
+  worker.onerror = err => { $('status').textContent = 'Error: ' + err.message; finish(); };
+  $('go').disabled = true; $('stop').disabled = false;
+  const late = $('late').value;
+  worker.postMessage({wasm: WASM, cls: +$('cls').value, name: +$('name').value, speed: +$('speed').value,
+    stamina: +$('stamina').value, hours: +$('hours').value, prizes: ['p0','p1','p2'].map(id => +$(id).value),
+    // class C draws are unaffected by the flag
+    lates: $('cls').value === '0' ? [1] : late === 'both' ? [1, 0] : [+late]});
+});
+$('stop').addEventListener('click', () => { finish(); render(true); $('status').textContent += ' (stopped early)'; });
+</script>
+</body>
+</html>

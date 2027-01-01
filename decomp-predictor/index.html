@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chocobo betting: what the game code does · ff7man</title>
+<style>body{margin:0;padding:clamp(14px,4vw,40px);background:#f3f0df;color:#272719;font:16px/1.55 Arial,sans-serif}main{max-width:900px;margin:auto}a{color:#5c4700}table{border-collapse:collapse;background:#fffdf5;display:block;overflow-x:auto}th,td{border:1px solid #b8a65c;padding:8px 10px;text-align:left;vertical-align:top}th{background:#343623;color:#fff8dc}code{background:#fffdf5;padding:1px 4px}</style></head>
+<body><main><p><a href="/">← ff7man tools</a></p>
+<div class="markdown-heading"><h1 class="heading-element">Chocobo betting: what the game code actually does</h1><a id="user-content-chocobo-betting-what-the-game-code-actually-does" class="anchor" aria-label="Permalink: Chocobo betting: what the game code actually does" href="#chocobo-betting-what-the-game-code-actually-does"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><strong>Try it:</strong> <a href="https://ff7man.github.io/decomp-predictor/pc.html" rel="nofollow">PC winner predictor</a> · <a href="https://ff7man.github.io/decomp-predictor/psx.html" rel="nofollow">PlayStation winner predictor</a> · <a href="https://github.com/ff7man/chocobo-betting/tree/main/decomp-predictor">Source</a></p>
+<p>The <a href="https://forums.qhimm.com/index.php?topic=21011.0" rel="nofollow">Qhimm thread</a> and the tools in this repo were built by watching the game: memory dumps, byte edits, recorded races and machine learning. We now have decompiled source for both versions:</p>
+<ul>
+<li>
+<strong>PC (1998):</strong> <a href="https://github.com/dudhasch/ff7-pc-decomp">dudhasch/ff7-pc-decomp</a>, whose README says it rebuilds a byte-identical <code>ff7.exe</code>.</li>
+<li>
+<strong>PlayStation:</strong> <a href="https://github.com/alan09086/ff7-decomp">alan09086/ff7-decomp</a>, which includes the chocobo minigame.</li>
+</ul>
+<p>Running that code turns prediction from a 60–76% guess into simulating the race.</p>
+<div class="markdown-heading"><h2 class="heading-element">Assumptions that were wrong or incomplete</h2><a id="user-content-assumptions-that-were-wrong-or-incomplete" class="anchor" aria-label="Permalink: Assumptions that were wrong or incomplete" href="#assumptions-that-were-wrong-or-incomplete"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>What we thought</th>
+<th>What the code shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Winners might be decided in advance, or the game picks two favourites</td>
+<td>Nothing is picked. The race is run step by step, and the random number generator decides it. There is catch-up logic (below).</td>
+</tr>
+<tr>
+<td>Jockey colour has some effect on the result</td>
+<td>It is how the game shows each racer's <strong>pacing strategy</strong>.</td>
+</tr>
+<tr>
+<td>A "sprinting" chocobo sprints differently</td>
+<td>For computer racers, the dash it should get when another racer is close is switched off in the released game. It still draws a random number there.</td>
+</tr>
+<tr>
+<td>Intelligence does nothing</td>
+<td>It picks the racing line and steering step <strong>once, at setup</strong>. Editing it afterwards changes nothing.</td>
+</tr>
+<tr>
+<td>More stamina means longer dashes</td>
+<td>Each dash step costs 1/300 of <strong>maximum</strong> stamina, so a full bar lasts about as many dash steps at any size. Stamina still matters for running above base speed.</td>
+</tr>
+<tr>
+<td>PC seeds from the clock when the minigame loads</td>
+<td>It does use <code>time()</code>, but at <strong>game launch</strong>. The generator then keeps running for the whole session.</td>
+</tr>
+<tr>
+<td>PC and PlayStation behave alike</td>
+<td>PlayStation reseeds from its frame counter <strong>every time a race loads</strong> (<code>srand(VSync(-1))</code>). PC does not.</td>
+</tr>
+<tr>
+<td>The prize table only depends on class</td>
+<td>A late-game flag (story progress 1000 or more) also changes the B, A and S draws. The older finders assume it is on.</td>
+</tr>
+<tr>
+<td>The same six chocobos give the same race</td>
+<td>Only if the generator is in the same state too. On PC, data left over from the previous race also matters.</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h3 class="heading-element">Catch-up logic</h3><a id="user-content-catch-up-logic" class="anchor" aria-label="Permalink: Catch-up logic" href="#catch-up-logic"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>The chocobo in <strong>last place</strong> gets a 12.5% step boost, unless it is out of stamina.</li>
+<li>The <strong>top three</strong> are slowed before the dash point when they are not dashing, by 1/7, 1/8 and 1/9 (1/8, 1/9 and 1/10 for the early-sprint strategy).</li>
+</ul>
+<div class="markdown-heading"><h3 class="heading-element">Jockey strategies</h3><a id="user-content-jockey-strategies" class="anchor" aria-label="Permalink: Jockey strategies" href="#jockey-strategies"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Colour</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Platinum*</td>
+<td>Holds a steady pace, dashes late</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Gold</td>
+<td>May dash at random while last, dashes late</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Bronze</td>
+<td>Pushes early while stamina is above a third, no late dash</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Silver*</td>
+<td>Like 0, and drifts back to its home lane late</td>
+</tr>
+</tbody>
+</table>
+<p>* The older web tools in this repo call 0 "Silver" and 3 "Platinum". The forum memory dumps, <code>evalulator.py</code> and the in-game model tint (3 is tinted blue) point the other way, which is what this table and the new pages use. Nobody has checked it against the screen yet.</p>
+<div class="markdown-heading"><h3 class="heading-element">Puzzles this explains</h3><a id="user-content-puzzles-this-explains" class="anchor" aria-label="Permalink: Puzzles this explains" href="#puzzles-this-explains"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>
+<strong>Freezing <code>rand()</code> hung the betting screen:</strong> it keeps drawing until it has three different prizes.</li>
+<li>
+<strong>Save states on the betting screen replay the same result:</strong> the generator's state is saved with them.</li>
+<li>
+<strong>Three different second races from one PC seed:</strong> the count of random numbers used depends on when the first race was left.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">PlayStation: exact</h2><a id="user-content-playstation-exact" class="anchor" aria-label="Permalink: PlayStation: exact" href="#playstation-exact"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The decompiled race code, compiled for the browser, reproduces the full finishing order of <strong>all 124,837 recorded races</strong> in <a href="https://github.com/ff7man/chocobo-betting/tree/main/ml"><code>ml/</code></a>. The seed is the recorded frame plus a loading delay of 68–70 frames, picked by matching the starting speeds only.</p>
+<p>The late-game flag matters here: with it off, only 34% of the A and 14% of the S recordings match. These are emulator recordings, not real hardware.</p>
+<div class="markdown-heading"><h2 class="heading-element">PC: checked on a real game</h2><a id="user-content-pc-checked-on-a-real-game" class="anchor" aria-label="Permalink: PC: checked on a real game" href="#pc-checked-on-a-real-game"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The PC page simulates from your launch time. Two things were needed beyond reading the code, and both were found by testing real races:</p>
+<ol>
+<li>
+<strong>Rounding.</strong> Neither all-single nor all-double floating point matched. Rounding the vector maths to single precision, but not the sine and cosine results, does. This was chosen to fit two races, and we have not proven why it is right.</li>
+<li>
+<strong>Leftover data.</strong> The game never clears the racer array, so some values carry into the next race.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Race</th>
+<th>Class, course</th>
+<th>Result</th>
+<th>How it went</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>S, long</td>
+<td>1-3</td>
+<td>Used to choose the rounding</td>
+</tr>
+<tr>
+<td>2</td>
+<td>A, short</td>
+<td>6-1</td>
+<td>Used to choose the rounding</td>
+</tr>
+<tr>
+<td>3</td>
+<td>S, short</td>
+<td>6-2-3-4-5-1</td>
+<td>Predicted in advance, all six right</td>
+</tr>
+<tr>
+<td>4</td>
+<td>B, long</td>
+<td>5-3-2-1-6-4</td>
+<td>Predicted in advance, all six right</td>
+</tr>
+<tr>
+<td>5</td>
+<td>S, short</td>
+<td>3-1-5-6-4-2</td>
+<td>Predicted <strong>wrong</strong> (3-6), then matched after the leftover-data fix</td>
+</tr>
+<tr>
+<td>6</td>
+<td>A, long</td>
+<td>5-6-4-1-3-2</td>
+<td>Predicted in advance, all six right</td>
+</tr>
+<tr>
+<td>7</td>
+<td>B, short</td>
+<td>3-1</td>
+<td>Predicted in advance, winning bet right</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h3 class="heading-element">Calling the next race</h3><a id="user-content-calling-the-next-race" class="anchor" aria-label="Permalink: Calling the next race" href="#calling-the-next-race"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Because the PC generator keeps running, the next betting screen can be worked out from the last race. <strong>Don't press Start during a race</strong> if you want this. Start only works after the first two have finished, so your bet is safe, but skipping cuts off the other chocobos' run and changes what comes next.</p>
+<div class="markdown-heading"><h2 class="heading-element">Still open</h2><a id="user-content-still-open" class="anchor" aria-label="Permalink: Still open" href="#still-open"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>C class and the Steam version have not been tested on a real game.</li>
+<li>Skipped races and battles between races: the page can search forward, but the leftover data there is untested.</li>
+<li>Two of the three second-race timings recorded earlier for the PC tool are off by one random number under the current rounding.</li>
+<li>Riding your own chocobo is not simulated.</li>
+</ul>
+
+</main></body></html>
